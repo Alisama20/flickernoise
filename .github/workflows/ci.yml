@@ -51,12 +51,16 @@ jobs:
       matrix:
         script:
           - benchmarks/errors.py
+          - benchmarks/known_jumps.py
           - benchmarks/oxide_traps.py
+          - benchmarks/published_jumps.py
           - benchmarks/published_spectra.py
+          - benchmarks/small_transistors.py
           - examples/measured_transistor.py
           - examples/one_trap.py
           - examples/published_transistor.py
           - examples/short_transistor.py
+          - examples/small_transistor.py
     env:
       MPLBACKEND: agg
       OMP_NUM_THREADS: 1

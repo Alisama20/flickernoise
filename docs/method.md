@@ -62,8 +62,49 @@ S_I = \frac{kT N_t\lambda W}{f}\int \delta I(x)^2\,dx
 
 In a long and uniform channel $\delta I = q g_m/(WLC_{ox})$ at all the places, and this is the formula above. If a full trap also slows the other electrons down, $\delta I$ has a second part that is proportional to $\alpha$, and $S_I$ is a parabola in $\alpha$. `explain_device` calculates it at three values, so the fit does not solve the device again. `scattering` is this $\alpha$, in V s/C. The noise of the mobility is the sum of $\alpha_H/N$ in each small piece of the device.
 
+## The jumps of single traps
+
+`find_jumps` works with the signal in time. The current is the sum of a few traps, that jump between two values, and of any other noise $n_k$, such as the 1/f noise of the traps that are deeper.
+
+The states of the traps are a hidden Markov chain. A trap that is empty is full one point later with the probability
+
+```math
+p = \frac{\tau_e}{\tau_c + \tau_e}\left(1 - e^{-\Delta t\,(1/\tau_c + 1/\tau_e)}\right)
+```
+
+The usual chain takes the noise as white. With a 1/f noise this finds traps that do not exist: a slow change of the noise looks like a jump. Here the noise is predicted from its past by a filter
+
+```math
+n_k = \sum_i m_{i,k} + e_k,\qquad m_{i,k+1} = a_i m_{i,k} + g_i e_k
+```
+
+where $e_k$ is what cannot be predicted. The $a_i$ are fixed, three for each two decades of time, and the gains $g_i$ are free. So the noise can have any smooth spectrum, and no exponent is assumed.
+
+The prediction depends on where the jumps were. The program keeps one prediction for each history of the last points: three points with one trap, and two with more. Histories that only differ before are joined, with their probabilities [7, 8].
+
+A point of a real measurement is the mean of the current during some time. If the electron jumps inside this time, the point is between the two levels. Without this a fast trap looks like two traps with the same times. The part of the time that each point takes is also found from the signal.
+
+The step, the two times of each trap and the gains are the ones with the largest likelihood. The first guesses come from a grid of steps and times, each one with the noise that it leaves in the spectrum. A second trap is looked for in the signal without the jumps of the first one. Then the first one is looked for again without the second, and at the end all of them are fitted together. The errors come from how much the slope of the likelihood changes from one part of the signal to another.
+
+A new trap has to improve the logarithm of the likelihood by $1.5\ln n + 15$ for $n$ points, to have five visits or more, and to wait for more than two points in each state. The first part is the Bayesian criterion for three numbers, and the second one is for the many places where the search looks. It comes from 210 simulated signals, and was checked with others.
+
+## Small transistors
+
+The number of traps of a transistor in each interval of depth and energy follows the law of Poisson. `random_devices` puts them at random, with times from the depth and occupancies from the energy, and adds their spectra. Each trap moves the voltage of the gate by
+
+```math
+\Delta V = \frac{q}{WLC_{ox}}
+```
+
+if the channel is uniform. In a small transistor the current takes some paths between the random dopants, and a trap over one of them stops more of it [9]. The measured steps of many transistors follow an exponential law [10]. Then the mean of the squares is two times larger, and so is the mean noise. `uneven=False` makes all the steps equal. In this case the mean of many transistors is the formula with $N_t$ above.
+
 ## Limits
 
+- `find_jumps` needs some three points or more in each state. With fewer the step and the times are wrong, and it warns. With a long signal you can also take the mean of each few points.
+- Two traps with the same step and similar times cannot be separated well, and a step much smaller than the rest of the noise is not seen.
+- A hum of the mains or another wave is not a smooth spectrum, and can look like a trap. Remove it before, or look at the spectrum with `fit`.
+- The traps are independent of each other. A trap that only works when another one is full is found as two traps, with wrong times.
+- Each signal is a new start for the traps, but all of them share the same noise and the same traps.
 - The formulas of `Transistor` are for a uniform channel: a long transistor with a low drain voltage. For others use `explain_device`.
 - `explain_device` needs the shape and the doping of the device. If the simulated current is far from the measured one, the density is not right either.
 - A small transistor has few traps, and another one with the same oxide has a different noise. The errors do not include it.
@@ -79,3 +120,7 @@ In a long and uniform channel $\delta I = q g_m/(WLC_{ox})$ at all the places, a
 4. A. L. McWhorter, in *Semiconductor Surface Physics*, University of Pennsylvania Press (1957).
 5. G. Ghibaudo, O. Roux, C. Nguyen-Duc, F. Balestra, J. Brini, Phys. Status Solidi A 124, 571 (1991).
 6. F. N. Hooge, Phys. Lett. A 29, 139 (1969).
+7. C.-J. Kim, [Dynamic linear models with Markov-switching](https://doi.org/10.1016/0304-4076(94)90036-1), J. Econom. 60, 1 (1994).
+8. G. A. Ackerson, K. S. Fu, [On state estimation in switching environments](https://doi.org/10.1109/TAC.1970.1099359), IEEE Trans. Autom. Control 15, 10 (1970).
+9. A. Asenov, R. Balasubramaniam, A. R. Brown, J. H. Davies, [RTS amplitudes in decananometer MOSFETs: 3-D simulation study](https://doi.org/10.1109/TED.2003.811418), IEEE Trans. Electron Devices 50, 839 (2003).
+10. E. Catapano et al., [Investigation of low frequency noise in CryoCMOS devices through statistical single defect spectroscopy](https://arxiv.org/abs/2505.04030), arXiv:2505.04030 (2025).

@@ -2,6 +2,21 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2027-01-01
+
+The single traps of small transistors ([#3](https://github.com/Alisama20/flickernoise/issues/3)).
+
+### Added
+
+- `find_jumps` finds the traps of a small device in its signal in time: how many there are, their steps and their times, with errors, and when each one is full. The rest of the noise can have any spectrum.
+- `random_devices` makes many equal transistors with random traps, to see how much their noise differs.
+- `Transistor.electron`, the change of the voltage of the gate with one electron in a trap.
+- Comparisons with open measurements of transistors of 28 nm, and with traps hidden in simulated noise.
+
+### Changed
+
+- Numba is a new dependency.
+
 ## [0.1.0] - 2026-12-25
 
 First version of the package.
@@ -15,4 +30,5 @@ First version of the package.
 - Comparisons with a published transistor, with simulated oxides and with noise that is known.
 - The spectra of the original work, analysed again. They cannot give a density of traps, and the first value was not right.
 
+[0.2.0]: https://github.com/Alisama20/flickernoise/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Alisama20/flickernoise/releases/tag/v0.1.0
