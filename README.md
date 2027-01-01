@@ -8,7 +8,7 @@
 
 **From the noise of a transistor to the defects of its oxide, with errors that you can trust.**
 
-The current of every transistor trembles, and it trembles more when you look for longer: the 1/f noise. It limits sensors, amplifiers and quantum chips. It also says how many defects a device has inside, without breaking it. `flickernoise` takes a measured signal or spectrum, separates the kinds of noise that it has, and gives the density of defects. It only needs NumPy and SciPy.
+The current of every transistor trembles, and it trembles more when you look for longer: the 1/f noise. It limits sensors, amplifiers and quantum chips. It also says how many defects a device has inside, without breaking it. `flickernoise` takes a measured signal or spectrum, separates the kinds of noise that it has, and gives the density of defects. In a small transistor it finds each defect one by one.
 
 <img width="860" alt="The current with one trap jumps between two values, with ten traps it has more values, and with a thousand it is a 1/f noise. Their spectra with the fits of the package" src="docs/images/one_trap.png">
 
@@ -18,6 +18,8 @@ The current of every transistor trembles, and it trembles more when you look for
 - **It chooses the model**: 1/f, white noise and up to three single traps.
 - **It finds the hum of the mains** and removes it.
 - **From spectra to physics**: traps in the oxide or changes of the mobility, with the density of traps or the parameter of Hooge.
+- **Single defects.** In a small transistor it follows the electron of each trap in time, also under 1/f noise, where the usual method finds traps that do not exist.
+- **Small transistors are all different.** It says how much, before you make them.
 - **Short transistors too.** With [opentcad](https://github.com/Alisama20/opentcad) it simulates your device, where the usual formula fails.
 - **Checked** with published spectra and with simulated oxides. See the [table](#accuracy).
 
@@ -102,6 +104,45 @@ You can also go the other way. [`oxide_traps.py`](benchmarks/oxide_traps.py) fil
 
 `telegraph_signal` and `noise_signal` make these signals, to try an experiment before doing it.
 
+## Each trap of a small transistor
+
+A transistor of a modern chip has a few traps, or one. Its current jumps each time that an electron goes in or out. `find_jumps` finds these traps, their steps and their times, and how many there are:
+
+```python
+found = fn.find_jumps(signal, rate=4e5, most=2)
+print(found)
+# trap 1: step -2.005e-07 ± 3e-10, capture 0.000120 ± 3e-06 s, emission 7.3e-06 ± 2e-07 s
+# trap 2: step -1.43e-07 ± 2e-09, capture 5.5e-05 ± 9e-06 s, emission 0.007 ± 0.001 s
+
+found.traps[0].occupancy  # part of the time that it is full
+found.full  # probability that each trap is full, at each time
+found.background().flicker  # the 1/f noise that remains
+```
+
+These are open measurements of transistors of 28 nm [8]. The traps come from a signal of 0.25 s. With them, and nothing else, the package gives the spectrum of the same transistor, measured apart:
+
+<img width="860" alt="A current of 3 ms with the jumps that the package finds, and the spectra of the same transistor before and after the radiation, equal to the ones made from the signal in time" src="docs/images/jumps.png">
+
+After a dose of radiation the large jumps of this transistor are not there. The authors saw the noise go down, and explain it as the shutdown of a defect.
+
+The usual program is a hidden Markov chain with white noise. In real devices the noise is 1/f, and a slow change of it looks like a jump. In 84 signals of noise without any trap, this chain finds one in all of them. `find_jumps` learns how the noise remembers its past, without assuming any exponent, and finds none.
+
+## How different two small transistors are
+
+The usual formula gives the mean noise of many transistors. A small one can have no trap that is active, or one that makes ten times the mean. `random_devices` makes thousands of them:
+
+```python
+small = fn.Transistor(width=0.1, length=0.03, oxide=1.3)  # um, um and nm
+noise = fn.random_devices(small, density=1e19, frequency=1000, count=10_000)
+np.percentile(noise, 99)  # V²/Hz: 1 % of the transistors has more noise
+```
+
+In 24 real transistors of this size [8] the noise changes by 20 to 30 times from the quietest 10 % to the noisiest 10 %. Random traps with one density explain 21 of them. The other three have a trap that stops more than 3 % of the current, and the model makes none like these:
+
+<img width="860" alt="The noise of 24 equal transistors, their distribution with the one of random traps, and how the noise of 80 % of the transistors gets near the mean in larger ones" src="docs/images/small_transistors.png">
+
+The right panel is a rule to design: 80 % of the transistors are within a factor of 22 with 0.003 µm², and within a factor of 1.9 with 0.1 µm².
+
 ## Any transistor, with a simulation
 
 The usual formula is for a long transistor with a low voltage at the drain. In a short one an electron stops more current in some places than in others. `explain_device` takes the device simulated by [opentcad](https://github.com/Alisama20/opentcad) at each voltage, and finds the traps that give your noise:
@@ -147,6 +188,10 @@ Run it with [`measured_transistor.py`](examples/measured_transistor.py). The fil
 | Level of a known 1/f noise, from 1 to 40 averages | -5 to 3 % (a line: -47 to -6 %) | exact |
 | Known values inside the errors | 62 to 71 % of 400 measurements | 68 % |
 | Spectrum of one trap | 2 % | exact [5] |
+| Spectra of four transistors of 28 nm, from the jumps in time | 10 % apart on average | measured apart [8] |
+| Traps found in 210 signals with none, one or two of them | the right number in 206 | the traps that were put |
+| Steps and times of these traps | inside their errors 65 % of the times | 68 % |
+| Noise of 24 equal transistors of 28 nm, with random traps | distance of 0.17 between the distributions, but not the three noisiest | measured [8], different above 0.28 |
 
 At 9 V the exponent of the paper is 1.29, and its own spectrum gives 1.21. The others are at 0.04 or less. The oxides of 180 nm are made with the same simulator that looks for the traps: they check the method, not the model of a real transistor.
 
@@ -161,6 +206,7 @@ The scripts are in [`benchmarks/`](benchmarks), and [`docs/method.md`](docs/meth
 5. S. Machlup, [Noise in semiconductors: spectrum of a two-parameter random signal](https://doi.org/10.1063/1.1721637), J. Appl. Phys. 25, 341 (1954).
 6. P. D. Welch, [The use of fast Fourier transform for the estimation of power spectra](https://doi.org/10.1109/TAU.1967.1161901), IEEE Trans. Audio Electroacoust. 15, 70 (1967).
 7. E. R. Anderson, T. L. Duvall, S. M. Jefferies, [Modeling of solar oscillation power spectra](https://doi.org/10.1086/169452), Astrophys. J. 364, 699 (1990).
+8. M. Apro, A. Michalowska-Forsyth, [Ionizing radiation influence on 28-nm MOS transistor's low-frequency noise characteristics](https://doi.org/10.1088/1748-0221/19/01/C01042), J. Instrum. 19, C01042 (2024). [Data](https://doi.org/10.3217/s5gpv-pb264), CC BY 4.0.
 
 ## Contributing
 
@@ -176,4 +222,4 @@ Project began as part of the coursework for *Characterization, Simulation and Mo
 
 ## License
 
-[MIT](LICENSE). The spectra in `benchmarks/mos2.csv` are from [1], with the license CC BY 4.0.
+[MIT](LICENSE). The spectra in `benchmarks/mos2.csv` are from [1], and the measurements in `benchmarks/small_transistors.npz` are from [8], both with the license CC BY 4.0.

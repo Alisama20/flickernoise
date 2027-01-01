@@ -50,6 +50,14 @@ class Transistor:
         """Thermal energy in eV."""
         return BOLTZMANN * self.temperature
 
+    @property
+    def electron(self) -> float:
+        """Change in V of the voltage of the gate when one trap takes an electron.
+
+        This is for a uniform channel. In a small transistor it changes from one trap to another.
+        """
+        return CHARGE / (self.area * self.capacitance)
+
 
 @dataclass(frozen=True)
 class Traps:
@@ -117,6 +125,79 @@ class Hooge:
     def noise(self, current: ArrayLike) -> Array:
         """Return the noise of the current at 1 Hz in A²/Hz."""
         return np.asarray(self.slope * np.asarray(current, float))
+
+
+def random_devices(
+    device: Transistor,
+    density: float,
+    frequency: ArrayLike,
+    count: int = 1000,
+    *,
+    decay: float = 1e8,
+    uneven: bool = True,
+    seed: int | np.random.Generator | None = None,
+) -> Array:
+    """Make many equal transistors with random traps, to see how much their noise differs.
+
+    The usual formula gives the mean noise of many transistors. In a small one there are few traps,
+    or none, at each frequency: most of them have less noise than the mean, and a few much more.
+
+    Parameters
+    ----------
+    device
+        Sizes of the transistor.
+    density
+        Density of traps in the oxide, in 1/(cm³ eV).
+    frequency
+        Frequencies in Hz.
+    count
+        Number of transistors.
+    decay
+        How fast the wave of an electron vanishes in the oxide, in 1/cm.
+    uneven
+        In a small channel the current takes some paths, and a trap over one of them stops more of
+        it. Then the steps of the traps follow an exponential law with the mean
+        `Transistor.electron`, and the mean noise is two times the usual formula. Without it all the
+        steps are equal.
+    seed
+        Seed of the random numbers, to repeat the same transistors.
+
+    Returns
+    -------
+    numpy.ndarray
+        Noise of the voltage of the gate of each transistor at each frequency, in V²/Hz. Multiply it
+        by the square of the transconductance to have the one of the current.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> small = Transistor(width=0.1, length=0.03, oxide=1.5)
+    >>> noise = random_devices(small, 1e18, 100.0, count=20_000, seed=1)
+    >>> round(float(np.mean(noise < noise.mean())), 2)
+    0.86
+    """
+    frequency = np.asarray(frequency, float)
+    if not (density > 0 and decay > 0 and count > 0 and (frequency > 0).all()):
+        raise ValueError(
+            "the density, the decay, the count and the frequencies have to be positive"
+        )
+    random = np.random.default_rng(seed)
+    points = np.atleast_1d(frequency).ravel()
+    # Slower and faster traps than these give less than one part in a thousand of the noise.
+    low, high = np.log(1e-3 / (2 * np.pi * points.max())), np.log(1e3 / (2 * np.pi * points.min()))
+    deep = 10.0  # times the thermal energy: the traps that are farther are always full or empty
+    mean = density * device.area / decay * (high - low) * 2 * deep * device.thermal
+    many = random.poisson(mean, count)
+    owner, total = np.repeat(np.arange(count), many), int(many.sum())
+    time = np.exp(random.uniform(low, high, total))
+    full = 1 / (1 + np.exp(random.uniform(-deep, deep, total)))
+    step = device.electron * (random.exponential(size=total) if uneven else np.ones(total))
+    size = 4 * step**2 * full * (1 - full) * time
+    out = [
+        np.bincount(owner, size / (1 + (2 * np.pi * one * time) ** 2), minlength=count)
+        for one in points
+    ]
+    return np.asarray(np.array(out).T.reshape(count, *frequency.shape))
 
 
 def transconductance(gate: ArrayLike, current: ArrayLike) -> Array:
